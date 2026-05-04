@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minkowski — Cono luce ed eventi</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f7f6f2; color: #1a1a18; padding: 24px; }
+  h1 { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: #1a1a18; }
+  .graph-row { display: flex; gap: 20px; align-items: flex-start; }
+  .graph-col { flex: 1; min-width: 0; }
+  .side-panel { width: 190px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+  .info-box { background: #eeede8; border-radius: 8px; padding: 12px 14px; font-size: 12px; color: #666460; line-height: 1.7; }
+  .info-box b { color: #1a1a18; font-weight: 500; }
+  .legend-box { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #666460; }
+  .leg-item { display: flex; align-items: center; gap: 7px; }
+  .leg-col { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+  svg { display: block; border-radius: 8px; background: #f7f6f2; }
+</style>
+</head>
+<body>
+<h1>Spazio di Minkowski — Cono luce ed eventi</h1>
+<div class="graph-row">
+  <div class="graph-col">
+    <svg id="svg0" width="100%" viewBox="0 0 520 420" style="cursor:crosshair;overflow:hidden;max-width:640px"></svg>
+  </div>
+  <div class="side-panel">
+    <div class="info-box" id="info0">Clicca sul diagramma per piazzare un evento P.</div>
+    <div class="legend-box">
+      <div class="leg-item"><div class="leg-col" style="background:#E8593C;opacity:.6"></div>Futuro (tipo tempo)</div>
+      <div class="leg-item"><div class="leg-col" style="background:#3B8BD4;opacity:.6"></div>Passato (tipo tempo)</div>
+      <div class="leg-item"><div class="leg-col" style="background:#888;opacity:.4"></div>Regione spaziale (tipo spazio)</div>
+      <div class="leg-item"><div class="leg-col" style="background:#F2A623"></div>Cono luce</div>
+    </div>
+  </div>
+</div>
+<script>
+const SYM2 = '\u0394\u03c3\u00b2';
+const C = {
+  text:'#1a1a18', muted:'#666460',
+  grid:'rgba(0,0,0,0.07)', axis:'rgba(0,0,0,0.35)',
+  future:'#E8593C', past:'#3B8BD4',
+  space:'rgba(120,120,120,0.14)', light:'#F2A623',
+};
+const W=520,H=420,OX=260,OY=210,SC=38;
+const CXL=OX-OY, CXR=OX+OY;
+
+function mk(tag,a,p){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(a))e.setAttribute(k,v);if(p)p.appendChild(e);return e}
+function ln(x1,y1,x2,y2,a,p){return mk('line',{x1,y1,x2,y2,...a},p)}
+function tx(x,y,s,a,p){const e=mk('text',{x,y,...a},p);e.textContent=s;return e}
+function po(pts,a,p){return mk('polygon',{points:pts.map(v=>v.join(',')).join(' '),...a},p)}
+function ci(cx,cy,r,a,p){return mk('circle',{cx,cy,r,...a},p)}
+function pa(d,a,p){return mk('path',{d,...a},p)}
+
+function svgCoords(svg,e){
+  const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function draw(){
+  const svg=document.getElementById('svg0'); svg.innerHTML='';
+  // defs
+  const d=mk('defs',{},svg);
+  const cp=mk('clipPath',{id:'clip0'},d);
+  mk('rect',{x:'0',y:'0',width:String(W),height:String(H)},cp);
+  const m=mk('marker',{id:'arr',viewBox:'0 0 10 10',refX:'8',refY:'5',markerWidth:'6',markerHeight:'6',orient:'auto-start-reverse'},d);
+  pa('M2 1L8 5L2 9',{fill:'none',stroke:'context-stroke','stroke-width':'1.5','stroke-linecap':'round','stroke-linejoin':'round'},m);
+  // grid
+  for(let i=-6;i<=6;i++){
+    const x=OX+i*SC,y=OY+i*SC;
+    if(x>5&&x<W-5)ln(x,5,x,H-5,{stroke:C.grid,'stroke-width':'0.5'},svg);
+    if(y>5&&y<H-5)ln(5,y,W-5,y,{stroke:C.grid,'stroke-width':'0.5'},svg);
+  }
+  // cone regions
+  po([[CXL,0],[CXR,0],[OX,OY]],             {fill:C.future,opacity:'0.18'},svg);
+  po([[OX,OY],[CXL,H],[CXR,H]],             {fill:C.past,  opacity:'0.18'},svg);
+  po([[0,0],[CXL,0],[OX,OY],[CXL,H],[0,H]], {fill:C.space},svg);
+  po([[CXR,0],[W,0],[W,H],[CXR,H],[OX,OY]], {fill:C.space},svg);
+  // light cone
+  const g=mk('g',{'clip-path':'url(#clip0)'},svg);
+  const ext=300;
+  ln(CXL-ext,H+ext,CXR+ext,-ext, {stroke:C.light,'stroke-width':'1.5','stroke-dasharray':'7 4'},g);
+  ln(CXL-ext,-ext, CXR+ext,H+ext,{stroke:C.light,'stroke-width':'1.5','stroke-dasharray':'7 4'},g);
+  tx(OX+55,OY-65,'luce (c=1)',{fill:C.light,'font-size':'10'},g);
+  // axes
+  ln(8,OY,W-8,OY,{stroke:C.axis,'stroke-width':'1','marker-end':'url(#arr)'},svg);
+  ln(OX,H-8,OX,8,{stroke:C.axis,'stroke-width':'1','marker-end':'url(#arr)'},svg);
+  tx(W-12,OY-10,'x',  {fill:C.text,'font-size':'13','font-weight':'500'},svg);
+  tx(OX+6, 16,  'ct', {fill:C.text,'font-size':'13','font-weight':'500'},svg);
+  // ticks
+  for(let i=-5;i<=5;i++){
+    if(i===0)continue;
+    const x=OX+i*SC,y=OY-i*SC;
+    if(x>10&&x<W-10){ln(x,OY-3,x,OY+3,{stroke:C.axis,'stroke-width':'0.7'},svg);tx(x,OY+13,i,{fill:C.muted,'font-size':'9','text-anchor':'middle'},svg);}
+    if(y>10&&y<H-10){ln(OX-3,y,OX+3,y,{stroke:C.axis,'stroke-width':'0.7'},svg);tx(OX-6,y+3,i,{fill:C.muted,'font-size':'9','text-anchor':'end'},svg);}
+  }
+  // origin
+  ci(OX,OY,4,{fill:C.axis},svg);
+  tx(OX-10,OY+13,'O',{fill:C.muted,'font-size':'10','text-anchor':'end'},svg);
+  // labels
+  tx(OX,OY-130,'Futuro', {fill:C.future,'font-size':'11','text-anchor':'middle','opacity':'0.8'},svg);
+  tx(OX,OY+130,'Passato',{fill:C.past,  'font-size':'11','text-anchor':'middle','opacity':'0.8'},svg);
+  tx(90, OY-10,'Spazio', {fill:C.muted, 'font-size':'10','text-anchor':'middle','opacity':'0.6'},svg);
+  tx(430,OY-10,'Spazio', {fill:C.muted, 'font-size':'10','text-anchor':'middle','opacity':'0.6'},svg);
+}
+draw();
+
+document.getElementById('svg0').addEventListener('click',function(e){
+  const svg=document.getElementById('svg0');
+  const pt=svgCoords(svg,e);
+  const xp=(pt.x-OX)/SC,ctp=-(pt.y-OY)/SC,s2=ctp*ctp-xp*xp;
+  let type,col,desc;
+  if(Math.abs(s2)<0.07){type='Tipo luce';col=C.light;desc='Solo la luce può collegare O a P';}
+  else if(s2>0){col=ctp>0?C.future:C.past;type=ctp>0?'Futuro (tipo tempo)':'Passato (tipo tempo)';desc='Un osservatore con v < c può collegarsi a P da O';}
+  else{type='Tipo spazio';col=C.muted;desc='Nessun segnale fisico può connettere O e P';}
+  const old=document.getElementById('evtP0');if(old)old.remove();
+  const svg2=document.getElementById('svg0');
+  const g=mk('g',{id:'evtP0'},svg2);
+  ln(OX,OY,pt.x,pt.y,{stroke:col,'stroke-width':'1.5','stroke-dasharray':'5 3','opacity':'0.7'},g);
+  ci(pt.x,pt.y,6,{fill:col},g);
+  const anchor=pt.x>OX+10?'start':'end';
+  const lx=pt.x+(pt.x>OX+10?9:-9);
+  mk('text',{x:lx,y:pt.y-8,fill:col,'font-size':'13','font-weight':'500','text-anchor':anchor},g).textContent='P';
+  document.getElementById('info0').innerHTML=
+    `<b>P = (ct = ${ctp.toFixed(2)}, x = ${xp.toFixed(2)})</b><br>`+
+    `<b style="color:${col}">${type}</b><br>${SYM2} = <b>${s2.toFixed(2)}</b><br>${desc}`;
+});
+</script>
+</body>
+</html>

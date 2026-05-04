@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minkowski — Intervallo invariante</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f7f6f2; color: #1a1a18; padding: 24px; }
+  h1 { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #1a1a18; }
+  .ctrl-row { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; font-size: 13px; }
+  .ctrl-row label { color: #666460; white-space: nowrap; font-size: 11px; min-width: 130px; }
+  .ctrl-row input[type=range] { flex: 1; }
+  .ctrl-row span { min-width: 44px; font-size: 12px; font-weight: 500; }
+  .graph-row { display: flex; gap: 20px; align-items: flex-start; }
+  .graph-col { flex: 1; min-width: 0; }
+  .side-panel { width: 190px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+  .info-box { background: #eeede8; border-radius: 8px; padding: 12px 14px; font-size: 12px; color: #666460; line-height: 1.7; }
+  .info-box b { color: #1a1a18; font-weight: 500; }
+  .note-box { background: #eeede8; border-radius: 8px; padding: 12px 14px; font-size: 11px; color: #666460; line-height: 1.65; border-left: 2.5px solid #ccc; }
+  .note-box b { color: #1a1a18; }
+  svg { display: block; border-radius: 8px; background: #f7f6f2; }
+</style>
+</head>
+<body>
+<h1>Spazio di Minkowski — Intervallo invariante</h1>
+<div class="ctrl-row">
+  <label>Δσ² (intervallo)</label>
+  <input type="range" id="s2-slider" min="-25" max="25" value="-8" step="0.5" oninput="onS2Change()">
+  <span id="s2-disp">−8.0</span>
+</div>
+<div class="ctrl-row">
+  <label>θ (posizione su iperbole)</label>
+  <input type="range" id="theta-slider" min="-25" max="25" value="0" step="1" oninput="onThetaChange()">
+  <span id="theta-disp" style="color:#666460">θ = 0.00</span>
+</div>
+<div class="graph-row">
+  <div class="graph-col">
+    <svg id="svg2" width="100%" viewBox="0 0 520 420" style="overflow:hidden;max-width:640px"></svg>
+  </div>
+  <div class="side-panel">
+    <div class="info-box" id="info2">Varia Δσ² per scegliere l'iperbole, poi muovi θ per scorrere P su di essa.</div>
+    <div class="note-box">
+      Le iperboli sono i <b>"cerchi"</b> di Minkowski: tutti i punti su una stessa iperbole hanno lo stesso Δσ².<br><br>
+      Muovendo θ, P scorre sull'iperbole: <b>Δσ² non cambia</b>. È la dimostrazione visiva dell'invarianza per boost di Lorentz.
+    </div>
+  </div>
+</div>
+<script>
+const SYM2 = '\u0394\u03c3\u00b2';
+const C = {
+  text:'#1a1a18', muted:'#666460',
+  grid:'rgba(0,0,0,0.07)', axis:'rgba(0,0,0,0.35)',
+  future:'#E8593C', past:'#3B8BD4',
+  space:'rgba(120,120,120,0.14)', light:'#F2A623',
+  axisP:'#E8593C', axisS:'#3B8BD4',
+};
+const W=520,H=420,OX=260,OY=210,SC=38;
+const CXL=OX-OY, CXR=OX+OY;
+let intS2=-8, intTheta=0;
+
+function mk(tag,a,p){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[k,v]of Object.entries(a))e.setAttribute(k,v);if(p)p.appendChild(e);return e}
+function ln(x1,y1,x2,y2,a,p){return mk('line',{x1,y1,x2,y2,...a},p)}
+function tx(x,y,s,a,p){const e=mk('text',{x,y,...a},p);e.textContent=s;return e}
+function po(pts,a,p){return mk('polygon',{points:pts.map(v=>v.join(',')).join(' '),...a},p)}
+function ci(cx,cy,r,a,p){return mk('circle',{cx,cy,r,...a},p)}
+function pa(d,a,p){return mk('path',{d,...a},p)}
+
+function pointFromTheta(s2,theta){
+  if(Math.abs(s2)<0.05)return{x:0,ct:0};
+  const t=theta/10;
+  if(s2>0){const r=Math.sqrt(s2);return{x:r*Math.sinh(t),ct:r*Math.cosh(t)};}
+  else{const r=Math.sqrt(-s2);return{x:r*Math.cosh(t),ct:r*Math.sinh(t)};}
+}
+function colorForS2(s2,ct){
+  if(Math.abs(s2)<0.05)return C.light;
+  if(s2>0)return ct>=0?C.future:C.past;
+  return C.muted;
+}
+function buildHyperbolaPaths(s2){
+  const branches=[];
+  if(Math.abs(s2)<0.001)return branches;
+  if(s2>0){
+    [1,-1].forEach(sign=>{
+      const pts=[];
+      for(let xv=-7;xv<=7;xv+=0.04){
+        const ctv=sign*Math.sqrt(s2+xv*xv);
+        const px_=OX+xv*SC,py_=OY-ctv*SC;
+        if(px_>2&&px_<W-2&&py_>2&&py_<H-2)pts.push(`${px_.toFixed(1)},${py_.toFixed(1)}`);
+      }
+      if(pts.length>1)branches.push(pts);
+    });
+  } else {
+    const a2=-s2;
+    [1,-1].forEach(sign=>{
+      const pts=[];
+      for(let ctv=-7;ctv<=7;ctv+=0.04){
+        const xv=sign*Math.sqrt(a2+ctv*ctv);
+        const px_=OX+xv*SC,py_=OY-ctv*SC;
+        if(px_>2&&px_<W-2&&py_>2&&py_<H-2)pts.push(`${px_.toFixed(1)},${py_.toFixed(1)}`);
+      }
+      if(pts.length>1)branches.push(pts);
+    });
+  }
+  return branches;
+}
+function drawHyperbola(svg,s2,col,sw,opacity,dash){
+  buildHyperbolaPaths(s2).forEach(pts=>{
+    pa('M'+pts.join('L'),{fill:'none',stroke:col,'stroke-width':sw,'stroke-dasharray':dash,'opacity':opacity},svg);
+  });
+}
+
+function drawInt(){
+  const s2=intS2;
+  const {x:dx_v,ct:dt_v}=pointFromTheta(s2,intTheta);
+  const col=colorForS2(s2,dt_v);
+  const svg=document.getElementById('svg2'); svg.innerHTML='';
+  // defs
+  const d=mk('defs',{},svg);
+  const cp=mk('clipPath',{id:'clip2'},d);
+  mk('rect',{x:'0',y:'0',width:String(W),height:String(H)},cp);
+  const m=mk('marker',{id:'arr',viewBox:'0 0 10 10',refX:'8',refY:'5',markerWidth:'6',markerHeight:'6',orient:'auto-start-reverse'},d);
+  pa('M2 1L8 5L2 9',{fill:'none',stroke:'context-stroke','stroke-width':'1.5','stroke-linecap':'round','stroke-linejoin':'round'},m);
+  // grid
+  for(let i=-6;i<=6;i++){
+    const x=OX+i*SC,y=OY+i*SC;
+    if(x>5&&x<W-5)ln(x,5,x,H-5,{stroke:C.grid,'stroke-width':'0.5'},svg);
+    if(y>5&&y<H-5)ln(5,y,W-5,y,{stroke:C.grid,'stroke-width':'0.5'},svg);
+  }
+  // regions
+  po([[CXL,0],[CXR,0],[OX,OY]],             {fill:C.future,opacity:'0.18'},svg);
+  po([[OX,OY],[CXL,H],[CXR,H]],             {fill:C.past,  opacity:'0.18'},svg);
+  po([[0,0],[CXL,0],[OX,OY],[CXL,H],[0,H]], {fill:C.space},svg);
+  po([[CXR,0],[W,0],[W,H],[CXR,H],[OX,OY]], {fill:C.space},svg);
+  // light cone
+  const g=mk('g',{'clip-path':'url(#clip2)'},svg);
+  ln(CXL-300,H+300,CXR+300,-300, {stroke:C.light,'stroke-width':'1.5','stroke-dasharray':'7 4'},g);
+  ln(CXL-300,-300, CXR+300,H+300,{stroke:C.light,'stroke-width':'1.5','stroke-dasharray':'7 4'},g);
+  tx(OX+55,OY-65,'luce (c=1)',{fill:C.light,'font-size':'10'},g);
+  // axes
+  ln(8,OY,W-8,OY,{stroke:C.axis,'stroke-width':'1','marker-end':'url(#arr)'},svg);
+  ln(OX,H-8,OX,8,{stroke:C.axis,'stroke-width':'1','marker-end':'url(#arr)'},svg);
+  tx(W-12,OY-10,'x', {fill:C.text,'font-size':'13','font-weight':'500'},svg);
+  tx(OX+6, 16,  'ct',{fill:C.text,'font-size':'13','font-weight':'500'},svg);
+  // ticks
+  for(let i=-5;i<=5;i++){
+    if(i===0)continue;
+    const x=OX+i*SC,y=OY-i*SC;
+    if(x>10&&x<W-10){ln(x,OY-3,x,OY+3,{stroke:C.axis,'stroke-width':'0.7'},svg);tx(x,OY+13,i,{fill:C.muted,'font-size':'9','text-anchor':'middle'},svg);}
+    if(y>10&&y<H-10){ln(OX-3,y,OX+3,y,{stroke:C.axis,'stroke-width':'0.7'},svg);tx(OX-6,y+3,i,{fill:C.muted,'font-size':'9','text-anchor':'end'},svg);}
+  }
+  // reference hyperbolas
+  [1,2,4,-1,-2,-4].forEach(rv=>{
+    const rcol=rv>0?C.future:C.muted;
+    drawHyperbola(svg,rv,rcol,'0.8','0.22','3 5');
+    if(rv>0){const ly=OY-Math.sqrt(rv)*SC;if(ly>8&&ly<H-8)tx(OX+4,ly-4,SYM2+'='+rv,{fill:rcol,'font-size':'8','opacity':'0.4'},svg);}
+    else{const lx=OX+Math.sqrt(-rv)*SC;if(lx>8&&lx<W-12)tx(lx+3,OY-4,SYM2+'='+rv,{fill:rcol,'font-size':'8','opacity':'0.4'},svg);}
+  });
+  // current hyperbola
+  if(Math.abs(s2)>0.05){
+    drawHyperbola(svg,s2,col,'1.8','0.75','6 4');
+    if(s2>0){const ly=OY-Math.sqrt(s2)*SC;if(ly>12&&ly<H-12)tx(OX+4,ly-6,`${SYM2}=${s2.toFixed(1)}`,{fill:col,'font-size':'10','font-weight':'500'},svg);}
+    else{const lx=OX+Math.sqrt(-s2)*SC;if(lx>12&&lx<W-20)tx(lx+4,OY-6,`${SYM2}=${s2.toFixed(1)}`,{fill:col,'font-size':'10','font-weight':'500'},svg);}
+  }
+  // Origin O
+  ci(OX,OY,5,{fill:C.axis},svg);
+  tx(OX-8,OY+14,'O',{fill:C.muted,'font-size':'12','text-anchor':'end'},svg);
+  // Point P
+  const bx=OX+dx_v*SC,by=OY-dt_v*SC;
+  ln(OX,OY,bx,OY,{stroke:C.axisS,'stroke-width':'1.2','stroke-dasharray':'4 3'},svg);
+  ln(bx,OY,bx,by,{stroke:C.axisP,'stroke-width':'1.2','stroke-dasharray':'4 3'},svg);
+  if(Math.abs(dx_v)>0.15)tx((OX+bx)/2,OY+14,'Δx='+dx_v.toFixed(2),{fill:C.axisS,'font-size':'10','text-anchor':'middle'},svg);
+  if(Math.abs(dt_v)>0.15)tx(bx+(dx_v>=0?8:-8),(OY+by)/2+3,'cΔt='+dt_v.toFixed(2),{fill:C.axisP,'font-size':'10','text-anchor':dx_v>=0?'start':'end'},svg);
+  ln(OX,OY,bx,by,{stroke:col,'stroke-width':'1.8','marker-end':'url(#arr)'},svg);
+  ci(bx,by,7,{fill:col,'stroke':'white','stroke-width':'1.5'},svg);
+  const anchor=bx>OX+10?'start':'end';
+  tx(bx+(bx>OX+10?10:-10),by-8,'P',{fill:col,'font-size':'13','font-weight':'600','text-anchor':anchor},svg);
+  // info
+  const type=Math.abs(s2)<0.05?'Tipo luce':s2>0?(dt_v>=0?'Tipo tempo (futuro)':'Tipo tempo (passato)'):'Tipo spazio';
+  const mag=Math.abs(s2)<0.05?'':s2>0?` — τ = ${Math.sqrt(s2).toFixed(2)}`:`  — d = ${Math.sqrt(-s2).toFixed(2)}`;
+  document.getElementById('info2').innerHTML=
+    `<b>${SYM2} = (cΔt)²−(Δx)²</b><br>`+
+    `= ${dt_v.toFixed(2)}²−${dx_v.toFixed(2)}² = <b>${s2.toFixed(2)}</b><br>`+
+    `<span style="color:${col}"><b>${type}${mag}</b></span>`;
+}
+
+function onS2Change(){
+  intS2=parseFloat(document.getElementById('s2-slider').value);
+  if(Math.abs(intS2)<0.4)intS2=intS2>=0?0.4:-0.4;
+  document.getElementById('s2-disp').textContent=intS2.toFixed(1);
+  intTheta=0;
+  document.getElementById('theta-slider').value=0;
+  document.getElementById('theta-disp').textContent='θ = 0.00';
+  drawInt();
+}
+function onThetaChange(){
+  intTheta=parseInt(document.getElementById('theta-slider').value);
+  document.getElementById('theta-disp').textContent='θ = '+(intTheta/10).toFixed(2);
+  drawInt();
+}
+document.getElementById('s2-disp').textContent=intS2.toFixed(1);
+drawInt();
+</script>
+</body>
+</html>
